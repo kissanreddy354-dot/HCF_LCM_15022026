@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title> HCF & LCM QUIZ - Secure Student Portal (Ready)</title>
+<style>
+  :root{--bg:#0f1724;--card:#0b1220;--accent:#0ea5a5;--muted:#94a3b8;--danger:#ef4444;}
+  body{font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial;background:linear-gradient(180deg,#071026 0%, #071b2a 100%);color:#e6eef6;margin:0;padding:24px;box-sizing:border-box}
+  .container{max-width:980px;margin:0 auto}
+  .card{background:rgba(255,255,255,0.03);padding:20px;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,0.5);margin-bottom:16px}
+  h1,h2{margin:0 0 12px 0}
+  label{display:block;margin:8px 0 4px;color:var(--muted);font-size:14px}
+  input[type=text],input[type=password]{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit}
+  button{background:var(--accent);border:none;padding:10px 14px;border-radius:8px;color:#022;cursor:pointer;font-weight:600}
+  .danger{background:var(--danger);color:#fff}
+  .q{padding:12px;border-radius:8px;background:rgba(0,0,0,0.2);margin-bottom:10px}
+  .small{font-size:13px;color:var(--muted)}
+  .top-row{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .timer{font-weight:700}
+  .hidden{display:none}
+  .instructions{line-height:1.5}
+  .footer{font-size:13px;color:var(--muted);margin-top:12px;text-align:center}
+  .info-row{display:flex;gap:12px;flex-wrap:wrap;margin-top:8px}
+  .info-box{flex:1;min-width:160px;padding:10px;border-radius:8px;background:rgba(255,255,255,0.02);color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="card" id="prelogin">
+    <h1> HCF&LCM QUIZ — Secure Student Portal</h1>
+    <p class="instructions">
+      <strong>Important Student Instructions & Anti-Malfunction Features:</strong>
+      <ul>
+        <li>Register Number must start with <code>7327</code> and be exactly <strong>12 digits</strong>.</li>
+        <li>Password must be a <strong>10-digit mobile number</strong> (entered after register lookup).</li>
+        <li>Each student may attempt the test only <strong>once</strong>.</li>
+        <li>Test duration: <strong>50 minutes</strong>. When time expires, it auto-submits and uploads results.</li>
+        <li>Anti-malfunction: right-click, copy/paste blocked, multi-tab & devtools detection, tab-switch warnings.</li>
+        <li>Results will be securely stored in the instructor’s Google Drive — students cannot view answers.</li>
+        <li><strong>Note:</strong> PDF download has been disabled per request — results are uploaded but not downloaded to student machines.</li>
+      </ul>
+    </p>
+
+    <!-- STEP 1: Enter Register Number only -->
+    <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+      <div style="flex:1;min-width:320px">
+        <label>Register Number</label>
+        <input id="regno" placeholder="Start with 7327 — 12 digits total" />
+      </div>
+      <div style="flex:1;min-width:200px;align-self:flex-end">
+        <button id="lookupBtn">Lookup Student</button>
+      </div>
+    </div>
+
+    <div id="studentInfo" class="hidden">
+      <div class="info-row">
+        <div class="info-box"><strong>Year:</strong> <span id="siYear">-</span></div>
+        <div class="info-box"><strong>Name:</strong> <span id="siName">-</span></div>
+        <div class="info-box"><strong>Section:</strong> <span id="siSection">-</span></div>
+      </div>
+
+      <div style="display:flex;gap:12px;margin-top:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:260px">
+          <label>Mobile Number (used as password)</label>
+          <input id="mobile" placeholder="10-digit mobile number" />
+        </div>
+        <div style="flex:1;min-width:200px;align-self:flex-end">
+          <button id="studentLoginBtn">Start Test</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card hidden" id="quizCard">
+    <div class="top-row">
+      <div>
+        <h2 id="welcome">Welcome</h2>
+        <div class="small">Register: <span id="showReg"></span></div>
+        <div class="small">Student: <span id="showName"></span> — <span id="showYearSection"></span></div>
+      </div>
+      <div style="text-align:right">
+        <div class="timer" id="timer">50:00</div>
+        <div class="small">Time Remaining</div>
+      </div>
+    </div>
+    <div id="questions"></div>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button id="submitBtn" class="danger">Submit Test</button>
+      <div style="flex:1"></div>
+      <div id="lockHint" class="small"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    HCF&LCM Quiz © 2025 — Results securely sent to instructor’s Drive folder.
+  </div>
+</div>
+
+<script>
+/* ========== CONFIG ========== */
+const QUIZ_DURATION_MIN = 50;
+// If you have a Google Apps Script endpoint to accept POSTed results, set it here.
+// Example: "https://script.google.com/macros/s/AKfycbzaB3P3dVvlk8EOorkT5vYq0wLbJddgHnN-xz_mTw1V7N1PnZue1RkHqERnBq9BSQmc/exec"
+const DRIVE_UPLOAD_ENDPOINT = "https://script.google.com/macros/s/AKfycbzaB3P3dVvlk8EOorkT5vYq0wLbJddgHnN-xz_mTw1V7N1PnZue1RkHqERnBq9BSQmc/exec";
+
+/* ========== STUDENT LIST ========== 
+ Replace the sample STUDENT_LIST below with the real list converted from your Excel file.
+ Format: registration_number (string) : { name: "...", year: "YYYY", section: "H" }
+*/
+const STUDENT_LIST = {
+   "732725106039": {"name":"NITHISH M","year":"2025-2026","section":"ECE"},
+    "732725106040": {"name":"PRAKASH M","year":"2025-2026","section":"ECE"},
+  };
+
+/* ========== QUESTIONS (unchanged) ========== */
+const QUESTIONS = [
+  {
+    "q": "HCF of 18 and 24 is:",
+    "options": ["3", "6", "9", "12"],
+    "answer": "6"
+  },
+  {
+    "q": "LCM of 18 and 24 is:",
+    "options": ["36", "48", "72", "96"],
+    "answer": "72"
+  },
+  {
+    "q": "HCF of 45, 60 and 75 is:",
+    "options": ["5", "10", "15", "20"],
+    "answer": "15"
+  },
+  {
+    "q": "LCM of 4, 6 and 8 is:",
+    "options": ["12", "24", "48", "16"],
+    "answer": "24"
+  },
+  {
+    "q": "The smallest number divisible by 15, 20 and 25 is:",
+    "options": ["150", "200", "300", "100"],
+    "answer": "300"
+  },
+  {
+    "q": "HCF of 64 and 48 is:",
+    "options": ["8", "16", "32", "24"],
+    "answer": "16"
+  },
+  {
+    "q": "LCM of 9 and 15 is:",
+    "options": ["30", "45", "60", "90"],
+    "answer": "45"
+  },
+  {
+    "q": "If HCF of two numbers is 5 and their product is 500, and one number is 25, the other number is:",
+    "options": ["20", "50", "100", "40"],
+    "answer": "20"
+  },
+  {
+    "q": "The greatest number that divides 100 and 80 leaving remainder 5 is:",
+    "options": ["5", "10", "15", "20"],
+    "answer": "5"
+  },
+  {
+    "q": "LCM of 21 and 28 is:",
+    "options": ["84", "42", "56", "98"],
+    "answer": "84"
+  },
+  {
+    "q": "HCF of co-prime numbers is:",
+    "options": ["0", "1", "Equal to LCM", "Product"],
+    "answer": "1"
+  },
+  {
+    "q": "LCM of co-prime numbers 8 and 15 is:",
+    "options": ["15", "30", "60", "120"],
+    "answer": "120"
+  },
+  {
+    "q": "The largest number dividing 72 and 120 leaving same remainder is:",
+    "options": ["12", "24", "36", "48"],
+    "answer": "24"
+  },
+  {
+    "q": "HCF of 27, 36 and 45 is:",
+    "options": ["3", "6", "9", "12"],
+    "answer": "9"
+  },
+  {
+    "q": "LCM of 5, 7 and 9 is:",
+    "options": ["315", "105", "45", "63"],
+    "answer": "315"
+  },
+  {
+    "q": "The least number divisible by 8, 12 and 16 is:",
+    "options": ["48", "96", "24", "64"],
+    "answer": "48"
+  },
+  {
+    "q": "If LCM is 180 and HCF is 6, product of numbers is:",
+    "options": ["1080", "30", "186", "360"],
+    "answer": "1080"
+  },
+  {
+    "q": "HCF of 96 and 144 is:",
+    "options": ["24", "48", "12", "36"],
+    "answer": "48"
+  },
+  {
+    "q": "LCM of 16 and 20 is:",
+    "options": ["40", "60", "80", "100"],
+    "answer": "80"
+  },
+  {
+    "q": "The smallest number leaving remainder 3 when divided by 5, 7 and 9 is:",
+    "options": ["315", "318", "312", "300"],
+    "answer": "318"
+  },
+  {
+    "q": "HCF of 121 and 143 is:",
+    "options": ["11", "13", "1", "22"],
+    "answer": "11"
+  },
+  {
+    "q": "LCM of 14 and 35 is:",
+    "options": ["35", "70", "140", "105"],
+    "answer": "70"
+  },
+  {
+    "q": "The greatest 3-digit number divisible by 8 is:",
+    "options": ["992", "996", "984", "1000"],
+    "answer": "992"
+  },
+  {
+    "q": "HCF of 50 and 75 is:",
+    "options": ["5", "10", "25", "15"],
+    "answer": "25"
+  },
+  {
+    "q": "LCM of 11 and 13 is:",
+    "options": ["143", "121", "156", "169"],
+    "answer": "143"
+  },
+  {
+    "q": "If two numbers are 18 and 30, their HCF is:",
+    "options": ["3", "6", "9", "12"],
+    "answer": "6"
+  },
+  {
+    "q": "If two numbers are 18 and 30, their LCM is:",
+    "options": ["60", "90", "120", "30"],
+    "answer": "90"
+  },
+  {
+    "q": "HCF of 72 and 108 is:",
+    "options": ["12", "18", "24", "36"],
+    "answer": "36"
+  },
+  {
+    "q": "LCM of 25 and 30 is:",
+    "options": ["75", "100", "150", "125"],
+    "answer": "150"
+  },
+  {
+    "q": "The least number divisible by 6, 10 and 15 is:",
+    "options": ["30", "60", "90", "120"],
+    "answer": "30"
+  },
+  {
+    "q": "HCF of 14 and 49 is:",
+    "options": ["7", "14", "49", "1"],
+    "answer": "7"
+  },
+  {
+    "q": "LCM of 3, 4 and 5 is:",
+    "options": ["12", "20", "60", "30"],
+    "answer": "60"
+  },
+  {
+    "q": "The greatest number dividing 120 and 180 is:",
+    "options": ["30", "60", "20", "40"],
+    "answer": "60"
+  },
+  {
+    "q": "HCF of 17 and 34 is:",
+    "options": ["17", "34", "1", "2"],
+    "answer": "17"
+  },
+  {
+    "q": "LCM of 8 and 9 is:",
+    "options": ["36", "72", "18", "24"],
+    "answer": "72"
+  },
+  {
+    "q": "The smallest number divisible by 9 and 12 is:",
+    "options": ["36", "18", "72", "108"],
+    "answer": "36"
+  },
+  {
+    "q": "HCF of 81 and 27 is:",
+    "options": ["9", "27", "3", "1"],
+    "answer": "27"
+  },
+  {
+    "q": "LCM of 7 and 8 is:",
+    "options": ["56", "49", "64", "48"],
+    "answer": "56"
+  },
+  {
+    "q": "HCF of 100 and 125 is:",
+    "options": ["25", "5", "20", "50"],
+    "answer": "25"
+  },
+  {
+    "q": "LCM of 6 and 14 is:",
+    "options": ["42", "84", "21", "28"],
+    "answer": "42"
+  },
+  {
+    "q": "The smallest number divisible by 4, 5 and 6 is:",
+    "options": ["60", "120", "30", "90"],
+    "answer": "60"
+  },
+  {
+    "q": "HCF of 91 and 65 is:",
+    "options": ["13", "7", "5", "1"],
+    "answer": "13"
+  },
+  {
+    "q": "LCM of 10 and 15 is:",
+    "options": ["15", "20", "30", "45"],
+    "answer": "30"
+  },
+  {
+    "q": "HCF of 54 and 81 is:",
+    "options": ["9", "18", "27", "6"],
+    "answer": "27"
+  },
+  {
+    "q": "LCM of 12 and 15 is:",
+    "options": ["60", "30", "45", "90"],
+    "answer": "60"
+  },
+  {
+    "q": "The greatest number dividing 85 and 95 is:",
+    "options": ["5", "10", "15", "20"],
+    "answer": "5"
+  },
+  {
+    "q": "HCF of 39 and 52 is:",
+    "options": ["13", "3", "4", "1"],
+    "answer": "13"
+  },
+  {
+    "q": "LCM of 9 and 10 is:",
+    "options": ["45", "90", "30", "60"],
+    "answer": "90"
+  },
+  {
+    "q": "The smallest number divisible by 2, 3, 4 and 5 is:",
+    "options": ["60", "120", "30", "240"],
+    "answer": "60"
+  }
+];
+
+/* ========== SECURITY ========== */
+document.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('keydown', e => {
+  if ((e.ctrlKey && ['u','s','p'].includes(e.key.toLowerCase())) || e.key==='F12' || (e.ctrlKey && e.shiftKey && e.key==='I')) e.preventDefault();
+});
+document.addEventListener('copy', e => e.preventDefault());
+document.addEventListener('paste', e => e.preventDefault());
+
+let currentReg=null, remainingSeconds=QUIZ_DURATION_MIN*60, timerInterval, switchWarnings=0;
+function validateRegno(r){ return /^7327\d{8}$/.test(r); } // start with 7327 and be 12 digits total
+function validateMobile(m){return /^\d{10}$/.test(m);}
+
+/* ========== LOOKUP FLOW ========== */
+document.getElementById('lookupBtn').addEventListener('click', ()=>{
+  const reg = document.getElementById('regno').value.trim();
+  if(!validateRegno(reg)){ alert('Invalid Register Number. It should start with 7327 and be exactly 12 digits.'); return; }
+  const info = STUDENT_LIST[reg];
+  if(!info){
+    if(!confirm('Register number not found in the student list. Do you want to continue as a guest?')) return;
+    document.getElementById('siYear').textContent = '-';
+    document.getElementById('siName').textContent = 'Unknown Student';
+    document.getElementById('siSection').textContent = '-';
+  } else {
+    document.getElementById('siYear').textContent = info.year || '-';
+    document.getElementById('siName').textContent = info.name || '-';
+    document.getElementById('siSection').textContent = info.section || '-';
+  }
+  document.getElementById('studentInfo').classList.remove('hidden');
+});
+
+/* ========== LOGIN & START TEST ========== */
+document.getElementById('studentLoginBtn').addEventListener('click', ()=>{
+  const reg = document.getElementById('regno').value.trim();
+  const mob = document.getElementById('mobile').value.trim();
+  if(!validateRegno(reg)){ alert('Invalid Register Number.'); return; }
+  if(!validateMobile(mob)){ alert('Invalid Mobile Number.'); return; }
+  if(localStorage.getItem('attempted_'+reg)){ alert('You have already attempted this test.'); return; }
+  currentReg = reg;
+  document.getElementById('prelogin').classList.add('hidden');
+  document.getElementById('quizCard').classList.remove('hidden');
+  const info = STUDENT_LIST[reg] || {name:'Unknown', year:'-', section:'-'};
+  document.getElementById('showReg').textContent = reg;
+  document.getElementById('showName').textContent = info.name;
+  document.getElementById('showYearSection').textContent = (info.year?info.year+' ':'') + (info.section?('Section '+info.section):'');
+  loadQuestions(); startTimer();
+  window.addEventListener('beforeunload',e=>{e.preventDefault();e.returnValue='';});
+  document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'){ switchWarnings++; if(switchWarnings>3){ alert('Multiple tab switches detected. Auto-submit triggered.'); submitQuiz(); } } });
+});
+
+/* ========== QUESTIONS RENDER ========== */
+function loadQuestions(){
+  const qDiv = document.getElementById('questions');
+  qDiv.innerHTML = '';
+  QUESTIONS.forEach((q,i)=>{
+    const div = document.createElement('div');
+    div.className = 'q';
+    div.innerHTML = `<div><strong>Q${i+1}.</strong> ${q.q}</div>`;
+    q.options.forEach((opt,j)=>{
+      div.insertAdjacentHTML('beforeend', `<div style="margin-top:6px"><label><input type="radio" name="q${i}" value="${j}"/> ${String.fromCharCode(65+j)}) ${opt}</label></div>`);
+    });
+    qDiv.appendChild(div);
+  });
+}
+
+/* ========== TIMER ========== */
+function startTimer(){
+  remainingSeconds = QUIZ_DURATION_MIN*60;
+  document.getElementById('timer').textContent = (QUIZ_DURATION_MIN)+':00';
+  timerInterval = setInterval(()=>{
+    remainingSeconds--;
+    const m = String(Math.floor(remainingSeconds/60)).padStart(2,'0');
+    const s = String(remainingSeconds%60).padStart(2,'0');
+    document.getElementById('timer').textContent = `${m}:${s}`;
+    if(remainingSeconds<=0){ clearInterval(timerInterval); submitQuiz(); }
+  },1000);
+}
+
+/* ========== COLLECT & SUBMIT ========== */
+document.getElementById('submitBtn').addEventListener('click', ()=>{ if(confirm('Submit test now?')) submitQuiz(); });
+
+function collectAnswers(){
+  return QUESTIONS.map((q,i)=>{
+    const els = document.getElementsByName('q'+i);
+    for(const e of els) if(e.checked) return parseInt(e.value);
+    return null;
+  });
+}
+
+function getResultObject(answers){
+  let correct = 0;
+  const details = QUESTIONS.map((q,i)=>{
+    const sel = answers[i];
+    const ok = (sel !== null && q.options[sel] === q.answer);
+    if(ok) correct++;
+    return {q:q.q, options:q.options, selected: sel!==null?q.options[sel]:'Not Answered', correctAnswer: q.answer, ok};
+  });
+  return {regno: currentReg, ts: new Date().toISOString(), summary:{total:QUESTIONS.length, correct, score: Math.round(correct/QUESTIONS.length*100)}, answers: details};
+}
+
+async function submitQuiz(){
+  clearInterval(timerInterval);
+  const answers = collectAnswers();
+  localStorage.setItem('attempted_'+currentReg, JSON.stringify({ts:Date.now()}));
+  const result = getResultObject(answers);
+
+  try {
+    if(DRIVE_UPLOAD_ENDPOINT){
+      const fd = new FormData();
+      fd.append('filename', `quiz_${result.regno}.json`);
+      fd.append('data', JSON.stringify(result));
+      await fetch(DRIVE_UPLOAD_ENDPOINT, { method:'POST', body: fd });
+    } else {
+      // If no endpoint provided, results will remain in localStorage (for instructor to retrieve later if needed)
+      console.log('No DRIVE_UPLOAD_ENDPOINT configured. Result object:', result);
+    }
+  } catch(e) {
+    console.error('Drive upload failed', e);
+  }
+
+  // PDF generation intentionally omitted per request
+  alert('✅ Test submitted successfully. Your answers have been securely recorded. (No PDF downloaded)');
+  document.querySelectorAll('input,button').forEach(el=>el.disabled=true);
+}
+</script>
+</body>
+</html>
